@@ -1,3 +1,5 @@
 # PresentMon baixado localmente (nao redistribuir aqui)
 tools/*.exe
 *.part
+# Arquivo unico gerado por tools/build-single.ps1
+dist/

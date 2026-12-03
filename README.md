@@ -6,6 +6,36 @@ Manutenção do Windows pela linha de comando: um port em PowerShell do módulo 
 **Não precisa instalar nada.** O programa roda com o PowerShell 5.1, que já vem no Windows 10 e no 11.
 Para levar para outro PC, copie a pasta inteira (pendrive, rede ou zip) e abra o `WashMyBelly.cmd`.
 
+### Rodar direto pelo PowerShell (sem baixar nada à mão)
+
+```powershell
+irm https://raw.githubusercontent.com/kodiq123/washmybelly-cli/main/get.ps1 | iex
+```
+
+Para passar argumentos (por exemplo, o modo simulação):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kodiq123/washmybelly-cli/main/get.ps1))) -DryRun
+```
+
+O `get.ps1` baixa a versão mais recente do GitHub para `%LOCALAPPDATA%\WashMyBelly\app\<commit>`.
+Nas próximas vezes reaproveita o que já foi baixado e só baixa de novo quando há commit novo. Sem
+internet, usa a última versão baixada. Para ter administrador, abra o PowerShell como administrador
+antes de rodar o comando.
+
+### Versão de arquivo único
+
+Para levar só um arquivo, gere o `dist\WashMyBelly.cmd`:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-single.ps1
+```
+
+Esse `.cmd` (~1,3 MB) já leva o `wmb.ps1`, a `lib\` e a `data\` dentro dele. Copie-o para qualquer
+lugar e abra. Na primeira execução ele extrai os arquivos para
+`%LOCALAPPDATA%\WashMyBelly\app\<versão>` e, nas próximas, roda direto de lá. Ao abrir uma versão
+nova, as versões antigas extraídas são apagadas.
+
 ## Créditos
 
 O **Wash My Belly** é criação do [OmniGet](https://github.com/tonhowtf/omniget), de
