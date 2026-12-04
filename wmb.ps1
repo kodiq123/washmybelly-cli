@@ -12,8 +12,12 @@ param(
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)][string[]]$Rest = @(),
     [switch]$DryRun,
     [switch]$Yes,
-    [switch]$Help
+    [switch]$Help,
+    [string]$StateDir = ''
 )
+
+# -StateDir: usado pelo get.ps1 (sessao temporaria, apagada ao fechar)
+if ($StateDir) { $env:WMB_STATE = $StateDir }
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $here 'lib\core.ps1')
@@ -86,7 +90,7 @@ if ($Command) { Invoke-WmbCommand $Command; return }
 
 while ($true) {
     $admin = Test-IsAdmin
-    $title = 'WashMyBelly CLI ' + $WMB.Version + $(if ($admin) { '  [administrador]' } else { '' }) + $(if ($WMB.DryRun) { '  [SIMULACAO]' } else { '' })
+    $title = 'WashMyBelly CLI ' + $WMB.Version + $(if ($admin) { '  [administrador]' } else { '' }) + $(if ($WMB.DryRun) { '  [SIMULACAO]' } else { '' }) + $(if ($WMB.Ephemeral) { '  [sessao temporaria]' } else { '' })
     $opts = @(
         @('apps', 'Apps', 'desinstalar programas, apps da Store e restos'),
         @('clean', 'Limpeza', 'arquivos temporarios, caches, duplicados, pastas vazias'),

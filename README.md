@@ -18,10 +18,13 @@ Para passar argumentos (por exemplo, o modo simulação):
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kodiq123/washmybelly-cli/main/get.ps1))) -DryRun
 ```
 
-O `get.ps1` baixa a versão mais recente do GitHub para `%LOCALAPPDATA%\WashMyBelly\app\<commit>`.
-Nas próximas vezes reaproveita o que já foi baixado e só baixa de novo quando há commit novo. Sem
-internet, usa a última versão baixada. Para ter administrador, abra o PowerShell como administrador
-antes de rodar o comando.
+O `get.ps1` não deixa rastro: baixa a versão mais recente do GitHub para uma pasta temporária
+(`%TEMP%\WashMyBelly-<id>`), e um processo oculto apaga essa pasta inteira (programa, histórico,
+logs e backups) alguns segundos depois que o WashMyBelly fecha — inclusive se a janela for fechada
+no X ou se ele tiver sido reaberto como administrador. Por isso, nesse modo, o **Histórico /
+desfazer** e a **quarentena** só valem enquanto a janela estiver aberta. As mudanças aplicadas no
+Windows continuam. Para ter administrador, abra o PowerShell como administrador antes de rodar o
+comando (ou use "Reabrir como administrador" no menu).
 
 ### Versão de arquivo único
 

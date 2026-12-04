@@ -8,7 +8,8 @@ $script:WMB = [ordered]@{
     Version    = '1.0.0'
     Root       = Split-Path -Parent $PSScriptRoot
     Data       = Join-Path (Split-Path -Parent $PSScriptRoot) 'data'
-    State      = Join-Path $env:LOCALAPPDATA 'WashMyBelly'
+    State      = if ($env:WMB_STATE) { $env:WMB_STATE } else { Join-Path $env:LOCALAPPDATA 'WashMyBelly' }
+    Ephemeral  = [bool]$env:WMB_STATE
     DryRun     = $false
     Yes        = $false
     QuarantineDays = 7
@@ -16,6 +17,14 @@ $script:WMB = [ordered]@{
 
 foreach ($d in @($WMB.State, (Join-Path $WMB.State 'regbackup'), (Join-Path $WMB.State 'quarantine'), (Join-Path $WMB.State 'logs'))) {
     if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+}
+
+# Sessao temporaria (get.ps1): mantem um arquivo travado enquanto este processo vive. O vigia do
+# get.ps1 so apaga a pasta quando nenhum desses arquivos estiver mais travado (fechou/morreu).
+if ($WMB.Ephemeral) {
+    $lockDir = Join-Path $WMB.State 'locks'
+    New-Item -ItemType Directory -Path $lockDir -Force | Out-Null
+    try { $script:WmbLock = [IO.File]::Open((Join-Path $lockDir ("$PID.lock")), 'OpenOrCreate', 'ReadWrite', 'None') } catch {}
 }
 
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -200,6 +209,8 @@ function Test-IsAdmin {
 function Restart-AsAdmin([string[]]$Arguments = @()) {
     $script = Join-Path $WMB.Root 'wmb.ps1'
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $script + '"')) + $Arguments
+    # O processo elevado nao herda variaveis de ambiente: repassa a pasta da sessao temporaria
+    if ($WMB.Ephemeral) { $argList += @('-StateDir', ('"' + $WMB.State + '"')) }
     try {
         Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $argList -Verb RunAs | Out-Null
         return $true
