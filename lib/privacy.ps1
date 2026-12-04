@@ -4,6 +4,9 @@
 # usa o "revertCode" do proprio privacy.sexy.
 
 $script:PrivacyScripts = $null
+# Categoria do privacy.sexy e um caminho 'A > B > C': traduz cada parte
+function Convert-PrivacyPath([string]$Path) { return (($Path -split ' > ') | ForEach-Object { T $_ }) -join ' > ' }
+
 function Get-PrivacyScripts {
     if ($script:PrivacyScripts) { return $script:PrivacyScripts }
     $script:PrivacyScripts = @((Read-JsonFile 'privacy\scripts.json').scripts)
@@ -76,7 +79,7 @@ function Show-PrivacyPick([object[]]$Scripts, [string]$Title, [object[]]$Pre = @
         @('Feito', 5, { param($s) if ($applied.ContainsKey($s.id)) { 'sim' } else { '' } }),
         @('Nivel', 7, { param($s) $script:RecPt[[string]$s.recommend] }),
         @('Script', 60, { param($s) $s.name }),
-        @('Categoria', 45, { param($s) $s.category })
+        @('Categoria', 45, { param($s) Convert-PrivacyPath $s.category })
     )
     if (-not $sel -or $sel.Count -eq 0) { return }
     $a = Show-Menu ("{0} script(s)" -f $sel.Count) @(@('apply', 'Aplicar'), @('revert', 'Desfazer (voltar ao padrao do Windows)'), @('info', 'Ver o que cada um faz'))
@@ -88,7 +91,7 @@ function Show-PrivacyPick([object[]]$Scripts, [string]$Title, [object[]]$Pre = @
         }
         'revert' { if (Confirm-Wmb ("Desfazer {0} script(s)?" -f $sel.Count)) { Invoke-PrivacyScripts $sel -Revert; Wait-Key } }
         'info' {
-            foreach ($s in $sel) { Write-Sub $s.name; Write-Dim $s.category; Write-Info $s.about; if (-not $s.revert) { Write-Warn 'Sem desfazer automatico.' } }
+            foreach ($s in $sel) { Write-Sub $s.name; Write-Dim (Convert-PrivacyPath $s.category); Write-Info $s.about; if (-not $s.revert) { Write-Warn 'Sem desfazer automatico.' } }
             Wait-Key
         }
     }

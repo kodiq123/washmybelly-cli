@@ -82,9 +82,12 @@ se o Windows estiver em português, inglês nos outros casos). Para trocar, use 
 no menu principal; a escolha fica salva. Com o `irm ... | iex` nada fica salvo, então vale o idioma
 do Windows ou o `-Lang`.
 
-Ficam no idioma original: as descrições dos catálogos que vêm em inglês dos projetos de origem
-(ajustes, apps, privacy.sexy, BleachBit/Kudu) e as respostas do próprio Windows (nomes de planos de
-energia, saída do `sfc`, `winget` etc.).
+Os catálogos vêm em inglês dos projetos de origem e, em português, são traduzidos pelos arquivos
+`lang/pt*.json`: ajustes (Win11Debloat, WinUtil, Sophia) e apps da Store em `lang/pt.json`, scripts
+do privacy.sexy em `lang/pt.privacy.json` e regras de limpeza do BleachBit/Kudu em
+`lang/pt.clean.json`. Ficam no original só os nomes de programas e marcas, os links das
+referências e as respostas do próprio Windows (nomes de planos de energia, saída do `sfc`,
+`winget` etc.).
 
 Para traduzir para outro idioma, crie `lang/<código>.json` no mesmo formato do `lang/en.json`
 (chave = texto em português do código, valor = tradução, `{0}`/`{1}` = valores preenchidos na hora)

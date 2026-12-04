@@ -48,7 +48,7 @@ function Read-WmbLangFile([string]$Path) {
 
 function Get-WmbLanguages {
     $list = @([pscustomobject]@{ Id = 'pt'; Name = 'Portugues (Brasil)' })
-    foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $WMB.Root 'lang') -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+    foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $WMB.Root 'lang') -Filter '*.json' -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -ne 'pt' -and $_.BaseName -notmatch '\.' } | Sort-Object Name)) {
         $name = $f.BaseName
         try { $j = Read-WmbLangFile $f.FullName; if ($j.ContainsKey('_name')) { $name = $j['_name'] } } catch {}
         $list += [pscustomobject]@{ Id = $f.BaseName; Name = $name }
@@ -66,12 +66,18 @@ function Set-WmbLanguage([string]$Lang) {
     } catch {}
     $i = $script:WmbI18n
     $i.Lang = 'pt'; $i.Exact = New-CaseDict; $i.Buckets = New-CaseDict; $i.Lead = @(); $i.Memo = New-CaseDict
-    if (-not $Lang -or $Lang -eq 'pt') { $WMB.Lang = 'pt'; return }
-    $f = Join-Path $WMB.Root ("lang\$Lang.json")
-    if (-not (Test-Path -LiteralPath $f)) { $WMB.Lang = 'pt'; return }
-    $j = Read-WmbLangFile $f
+    if (-not $Lang) { $Lang = 'pt' }
+    # Portugues: o codigo ja esta em portugues; lang\pt.json (se existir) so traduz os catalogos que vem em ingles.
+    # Arquivos lang\<id>.<parte>.json (ex.: pt.privacy.json) complementam o principal.
+    $dir = Join-Path $WMB.Root 'lang'
+    $f = Join-Path $dir ("$Lang.json")
+    if (-not (Test-Path -LiteralPath $f)) { $WMB.Lang = 'pt'; return }  # sem arquivo: tudo como esta no codigo
+    $files = @($f) + @(Get-ChildItem -LiteralPath $dir -Filter ("$Lang.*.json") -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.FullName })
     $lead = New-Object System.Collections.Generic.List[object]
-    foreach ($p in @($j.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Key; Value = $_.Value } })) {
+    foreach ($file in $files) {
+    $j = Read-WmbLangFile $file
+    foreach ($key in @($j.Keys)) {
+        $p = @{ Name = [string]$key; Value = $j[$key] }
         if ($p.Name.StartsWith('_')) { continue }
         $i.Exact[$p.Name] = [string]$p.Value
         if ($p.Name -notmatch '\{\d+[^}]*\}') { continue }
@@ -89,6 +95,7 @@ function Set-WmbLanguage([string]$Lang) {
             if (-not $i.Buckets.ContainsKey($k)) { $i.Buckets[$k] = New-Object System.Collections.Generic.List[object] }
             $i.Buckets[$k].Add($t)
         } else { $lead.Add($t) }
+    }
     }
     foreach ($k in @($i.Buckets.Keys)) { $i.Buckets[$k] = @($i.Buckets[$k] | Sort-Object Len -Descending) }
     $i.Lead = @($lead | Sort-Object Len -Descending)
@@ -125,7 +132,7 @@ function Convert-WmbText([string]$s, [int]$Depth) {
 
 # Traduz um texto da interface para o idioma escolhido (portugues = sem mudanca).
 function T([string]$Text) {
-    if ($script:WmbI18n.Lang -eq 'pt' -or [string]::IsNullOrEmpty($Text)) { return $Text }
+    if ($script:WmbI18n.Exact.Count -eq 0 -or [string]::IsNullOrEmpty($Text)) { return $Text }
     $memo = $script:WmbI18n.Memo
     if ($memo.ContainsKey($Text)) { return $memo[$Text] }
     $r = Convert-WmbText $Text 0
