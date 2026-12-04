@@ -13,7 +13,7 @@ $zip = $stage + '.zip'
 try {
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
     foreach ($f in @('wmb.ps1', 'LICENSE', 'README.md')) { Copy-Item -LiteralPath (Join-Path $root $f) -Destination $stage }
-    foreach ($d in @('lib', 'data')) { Copy-Item -LiteralPath (Join-Path $root $d) -Destination $stage -Recurse }
+    foreach ($d in @('lib', 'data', 'lang')) { Copy-Item -LiteralPath (Join-Path $root $d) -Destination $stage -Recurse }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)

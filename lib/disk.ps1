@@ -16,7 +16,7 @@ function Show-Volumes {
     foreach ($v in (Get-WmbVolumes)) {
         $bar = ('#' * [int]($v.Pct / 5)).PadRight(20, '.')
         $color = if ($v.Pct -ge 90) { 'Red' } elseif ($v.Pct -ge 75) { 'Yellow' } else { 'Green' }
-        Write-Host ("  {0}  [{1}] {2,3}%  livre {3} de {4}  {5} {6}" -f $v.Drive, $bar, $v.Pct, (Format-Size $v.Free), (Format-Size $v.Size), $v.FS, $v.Label) -ForegroundColor $color
+        Write-Host ((T "  {0}  [{1}] {2,3}%  livre {3} de {4}  {5} {6}") -f $v.Drive, $bar, $v.Pct, (Format-Size $v.Free), (Format-Size $v.Size), $v.FS, $v.Label) -ForegroundColor $color
     }
     Wait-Key
 }
@@ -89,7 +89,7 @@ function Show-DiskHealth {
         try { $c = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}
         $color = if ($d.HealthStatus -eq 'Healthy') { 'Green' } else { 'Red' }
         Write-Host ("  {0}  ({1}, {2}, {3})" -f $d.FriendlyName, $d.MediaType, $d.BusType, (Format-Size ([double]$d.Size))) -ForegroundColor White
-        Write-Host ("     Estado: {0}   Operacional: {1}" -f $d.HealthStatus, ($d.OperationalStatus -join ', ')) -ForegroundColor $color
+        Write-Host ((T "     Estado: {0}   Operacional: {1}") -f $d.HealthStatus, ($d.OperationalStatus -join ', ')) -ForegroundColor $color
         if ($c) {
             if ($null -ne $c.Temperature -and $c.Temperature -gt 0) { Write-Info ("   Temperatura: {0} C (maxima registrada {1} C)" -f $c.Temperature, $c.TemperatureMax) }
             if ($null -ne $c.Wear) { Write-Info ("   Desgaste (SSD): {0}%" -f $c.Wear) }

@@ -73,6 +73,22 @@ O OmniGet, por sua vez, se apoia em vários projetos abertos, cujos dados este p
 | `WashMyBelly.cmd -DryRun` | Modo simulação: mostra tudo o que faria, mas não altera nada. |
 | `WashMyBelly.cmd apps` | Abre um módulo direto. Os outros módulos: `clean`, `startup`, `tweaks`, `privacy`, `hosts`, `disk`, `power`, `monitor`, `security`, `packages`, `maintenance`, `game`, `perf`, `history` e `info`. |
 | `WashMyBelly.cmd -Help` | Mostra a ajuda. |
+| `WashMyBelly.cmd -Lang en` | Abre em inglês (`pt` para português). |
+
+### Idioma
+
+O programa fala **português** e **inglês**. Na primeira vez ele usa o idioma do Windows (português
+se o Windows estiver em português, inglês nos outros casos). Para trocar, use **Idioma / Language**
+no menu principal; a escolha fica salva. Com o `irm ... | iex` nada fica salvo, então vale o idioma
+do Windows ou o `-Lang`.
+
+Ficam no idioma original: as descrições dos catálogos que vêm em inglês dos projetos de origem
+(ajustes, apps, privacy.sexy, BleachBit/Kudu) e as respostas do próprio Windows (nomes de planos de
+energia, saída do `sfc`, `winget` etc.).
+
+Para traduzir para outro idioma, crie `lang/<código>.json` no mesmo formato do `lang/en.json`
+(chave = texto em português do código, valor = tradução, `{0}`/`{1}` = valores preenchidos na hora)
+e rode `powershell -File tools\i18n-extract.ps1 -Lang <código>` para listar o que falta.
 
 Várias ações precisam de administrador, como desinstalar programas instalados para todos os
 usuários, mexer em `HKLM`, alterar o arquivo hosts, rodar o SFC/DISM e aplicar os scripts de

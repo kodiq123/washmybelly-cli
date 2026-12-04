@@ -417,7 +417,7 @@ function Invoke-CleanResults([object[]]$Selected) {
     if ($Selected | Where-Object { $_.Rule.maintenance -eq 'wu_stop' }) {
         if (-not $WMB.DryRun) { [void](Invoke-Proc -FilePath (Get-SysExe 'net.exe') -Arguments 'start wuauserv' -TimeoutSec 120) }
     }
-    Write-Sub ("Liberado: " + (Format-Size $total) + $(if ($WMB.DryRun) { ' (simulacao)' } else { '' }))
+    Write-Sub ((T 'Liberado: {0}') -f ((Format-Size $total) + $(if ($WMB.DryRun) { T ' (simulacao)' } else { '' })))
     Write-Dim 'Arquivos em uso sao pulados; o que foi para a quarentena pode ser restaurado no Historico.'
 }
 
@@ -450,7 +450,7 @@ function Show-JunkScan([string[]]$Categories = @()) {
 # ================================================================ duplicados
 
 function Read-Folder([string]$Prompt, [string]$Default) {
-    $a = Read-Host ("  $Prompt [$Default]")
+    $a = Read-Host ("  " + (T $Prompt) + " [$Default]")
     if ([string]::IsNullOrWhiteSpace($a)) { $a = $Default }
     $a = $a.Trim().Trim('"')
     if (-not (Test-Path -LiteralPath $a -PathType Container)) { Write-Err "Pasta nao encontrada: $a"; return $null }

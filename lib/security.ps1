@@ -93,7 +93,7 @@ function Show-SecurityMenu {
             $i++
             $mark = if ($c.Ok -eq $true) { '[ok]' } elseif ($c.Ok -eq $false) { '[!!]' } else { '[ ?]' }
             $color = if ($c.Ok -eq $true) { 'Green' } elseif ($c.Ok -eq $false) { 'Red' } else { 'DarkGray' }
-            Write-Host ("  {0,2} {1} {2,-36} {3}" -f $i, $mark, $c.Name, $c.Detail) -ForegroundColor $color
+            Write-Host ("  {0,2} {1} {2,-36} {3}" -f $i, $mark, (T $c.Name), (T $c.Detail)) -ForegroundColor $color
         }
         $fixable = @($checks | Where-Object { $_.Ok -eq $false -and $_.Fix })
         $opts = @()

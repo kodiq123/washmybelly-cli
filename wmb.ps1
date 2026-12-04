@@ -13,7 +13,8 @@ param(
     [switch]$DryRun,
     [switch]$Yes,
     [switch]$Help,
-    [string]$StateDir = ''
+    [string]$StateDir = '',
+    [string]$Lang = ''
 )
 
 # -StateDir: usado pelo get.ps1 (sessao temporaria, apagada ao fechar)
@@ -26,12 +27,13 @@ foreach ($m in @('apps','clean','startup','tweaks','privacy','hosts','disk','pow
     if (Test-Path -LiteralPath $f) { . $f }
 }
 
+Initialize-WmbLanguage $Lang
 $WMB.DryRun = [bool]$DryRun
 $WMB.Yes = [bool]$Yes
 $host.UI.RawUI.WindowTitle = 'WashMyBelly CLI'
 
 function Show-Help {
-    Write-Host @'
+    Write-Host (T @'
 WashMyBelly CLI - manutencao do Windows pela linha de comando
 
   WashMyBelly.cmd                    abre o menu
@@ -47,7 +49,7 @@ Comandos diretos:
   packages        atualizar programas    maintenance  reparos (SFC, DISM...)
   game            modo jogo              perf         FPS / desempenho
   history         historico e desfazer   info         sobre este PC
-'@
+'@)
 }
 
 function Show-SystemInfo {
@@ -74,7 +76,7 @@ function Invoke-WmbCommand([string]$Name) {
         privacy = 'Show-PrivacyMenu'; hosts = 'Show-HostsMenu'; disk = 'Show-DiskMenu'; power = 'Show-PowerMenu'
         monitor = 'Show-MonitorMenu'; security = 'Show-SecurityMenu'; packages = 'Show-PackagesMenu'
         maintenance = 'Show-MaintenanceMenu'; game = 'Show-GameMenu'; perf = 'Show-PerfMenu'
-        history = 'Show-Receipts'; info = 'Show-SystemInfo'
+        history = 'Show-Receipts'; info = 'Show-SystemInfo'; lang = 'Show-LanguageMenu'
     }
     $fn = $map[$Name.ToLower()]
     if (-not $fn) { Write-Err "Comando desconhecido: $Name"; Show-Help; return }
@@ -90,7 +92,7 @@ if ($Command) { Invoke-WmbCommand $Command; return }
 
 while ($true) {
     $admin = Test-IsAdmin
-    $title = 'WashMyBelly CLI ' + $WMB.Version + $(if ($admin) { '  [administrador]' } else { '' }) + $(if ($WMB.DryRun) { '  [SIMULACAO]' } else { '' }) + $(if ($WMB.Ephemeral) { '  [sessao temporaria]' } else { '' })
+    $title = 'WashMyBelly CLI ' + $WMB.Version + $(if ($admin) { '  ' + (T '[administrador]') } else { '' }) + $(if ($WMB.DryRun) { '  ' + (T '[SIMULACAO]') } else { '' }) + $(if ($WMB.Ephemeral) { '  ' + (T '[sessao temporaria]') } else { '' })
     $opts = @(
         @('apps', 'Apps', 'desinstalar programas, apps da Store e restos'),
         @('clean', 'Limpeza', 'arquivos temporarios, caches, duplicados, pastas vazias'),
@@ -107,7 +109,8 @@ while ($true) {
         @('game', 'Modo jogo', 'Game Mode, Game Bar, GPU, prioridade'),
         @('perf', 'Desempenho em jogos', 'FPS com PresentMon'),
         @('history', 'Historico / desfazer', 'tudo que foi feito, com desfazer'),
-        @('info', 'Sobre este PC', '')
+        @('info', 'Sobre este PC', ''),
+        @('lang', 'Idioma / Language', ((Get-WmbLanguages | Where-Object { $_.Id -eq $WMB.Lang }).Name))
     )
     if (-not $admin) { $opts += ,@('elevate', 'Reabrir como administrador', 'necessario para varias acoes') }
     $c = Show-Menu $title $opts 'Sair'

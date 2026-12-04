@@ -29,21 +29,175 @@ if ($WMB.Ephemeral) {
 
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 
+# ---------------------------------------------------------------- idioma
+# O codigo fica em portugues; lang\<id>.json traduz cada texto (chave = texto em portugues).
+# Textos montados com variaveis usam modelos com {0}, {1}... na chave e na traducao.
+# As funcoes de saida (Write-*, Show-Menu, Select-Items, Confirm-Wmb...) traduzem sozinhas.
+
+$script:WmbI18n = @{ Lang = 'pt'; Exact = $null; Buckets = $null; Lead = @(); Memo = $null }
+
+function New-CaseDict { return (New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)) }
+
+# Le lang\<id>.json diferenciando maiusculas ("Ativo" e "ativo" sao chaves diferentes)
+function Read-WmbLangFile([string]$Path) {
+    Add-Type -AssemblyName System.Web.Extensions
+    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $js.MaxJsonLength = 64MB
+    return $js.DeserializeObject([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8))
+}
+
+function Get-WmbLanguages {
+    $list = @([pscustomobject]@{ Id = 'pt'; Name = 'Portugues (Brasil)' })
+    foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $WMB.Root 'lang') -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $name = $f.BaseName
+        try { $j = Read-WmbLangFile $f.FullName; if ($j.ContainsKey('_name')) { $name = $j['_name'] } } catch {}
+        $list += [pscustomobject]@{ Id = $f.BaseName; Name = $name }
+    }
+    return $list
+}
+
+$script:WmbOrigCulture = [Threading.Thread]::CurrentThread.CurrentCulture
+
+function Set-WmbLanguage([string]$Lang) {
+    # Numeros e datas no formato do idioma (7,4 GB em portugues; 7.4 GB em ingles)
+    try {
+        $cul = if (-not $Lang -or $Lang -eq 'pt') { $script:WmbOrigCulture } elseif ($Lang -eq 'en') { [Globalization.CultureInfo]::GetCultureInfo('en-US') } else { [Globalization.CultureInfo]::GetCultureInfo($Lang) }
+        [Threading.Thread]::CurrentThread.CurrentCulture = $cul
+    } catch {}
+    $i = $script:WmbI18n
+    $i.Lang = 'pt'; $i.Exact = New-CaseDict; $i.Buckets = New-CaseDict; $i.Lead = @(); $i.Memo = New-CaseDict
+    if (-not $Lang -or $Lang -eq 'pt') { $WMB.Lang = 'pt'; return }
+    $f = Join-Path $WMB.Root ("lang\$Lang.json")
+    if (-not (Test-Path -LiteralPath $f)) { $WMB.Lang = 'pt'; return }
+    $j = Read-WmbLangFile $f
+    $lead = New-Object System.Collections.Generic.List[object]
+    foreach ($p in @($j.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Key; Value = $_.Value } })) {
+        if ($p.Name.StartsWith('_')) { continue }
+        $i.Exact[$p.Name] = [string]$p.Value
+        if ($p.Name -notmatch '\{\d+[^}]*\}') { continue }
+        # modelos com pouco texto fixo (ex.: "{0} de {1}") so valem pela chave exata, via (T '...') -f
+        if ((($p.Name -replace '\{\d+[^}]*\}', '') -replace '[^A-Za-z]', '').Length -lt 4) { continue }
+        # modelo -> regex: o texto fixo literal, cada {n} vira um grupo
+        $parts = [regex]::Split($p.Name, '(\{\d+[^}]*\})')
+        $rx = '^'; $order = @()
+        foreach ($part in $parts) {
+            if ($part -match '^\{(\d+)[^}]*\}$') { $rx += '(.*?)'; $order += [int]$Matches[1] } else { $rx += [regex]::Escape($part) }
+        }
+        $t = [pscustomobject]@{ Rx = [regex]::new($rx + '$', [Text.RegularExpressions.RegexOptions]::Singleline); Order = $order; Target = [string]$p.Value; Len = ($p.Name -replace '\{\d+[^}]*\}', '').Length }
+        if ($parts[0].Length -ge 2) {
+            $k = $parts[0].Substring(0, 2)
+            if (-not $i.Buckets.ContainsKey($k)) { $i.Buckets[$k] = New-Object System.Collections.Generic.List[object] }
+            $i.Buckets[$k].Add($t)
+        } else { $lead.Add($t) }
+    }
+    foreach ($k in @($i.Buckets.Keys)) { $i.Buckets[$k] = @($i.Buckets[$k] | Sort-Object Len -Descending) }
+    $i.Lead = @($lead | Sort-Object Len -Descending)
+    $i.Lang = $Lang; $WMB.Lang = $Lang
+}
+
+function Convert-WmbText([string]$s, [int]$Depth) {
+    $i = $script:WmbI18n
+    if ($i.Exact.ContainsKey($s)) { return $i.Exact[$s] }
+    if ($s -match "`n") {
+        $nl = if ($s -match "`r`n") { "`r`n" } else { "`n" }
+        return ((($s -split "`r?`n") | ForEach-Object { Convert-WmbText $_ $Depth }) -join $nl)
+    }
+    $core = $s.Trim()
+    if ($core.Length -lt 2) { return $s }
+    if ($core.Length -ne $s.Length) {
+        $pre = $s.Substring(0, $s.IndexOf($core)); $post = $s.Substring($pre.Length + $core.Length)
+        return ($pre + (Convert-WmbText $core $Depth) + $post)
+    }
+    if ($Depth -gt 2) { return $s }
+    $cands = @()
+    $k = $core.Substring(0, 2)
+    if ($i.Buckets.ContainsKey($k)) { $cands += $i.Buckets[$k] }
+    $cands += $i.Lead
+    foreach ($t in $cands) {
+        $m = $t.Rx.Match($core)
+        if (-not $m.Success) { continue }
+        $vals = New-Object 'System.Collections.Generic.Dictionary[int,string]'
+        for ($g = 0; $g -lt $t.Order.Count; $g++) { $vals[$t.Order[$g]] = Convert-WmbText $m.Groups[$g + 1].Value ($Depth + 1) }
+        return ([regex]::Replace($t.Target, '\{(\d+)[^}]*\}', { param($x) $n = [int]$x.Groups[1].Value; if ($vals.ContainsKey($n)) { $vals[$n] } else { $x.Value } }))
+    }
+    return $s
+}
+
+# Traduz um texto da interface para o idioma escolhido (portugues = sem mudanca).
+function T([string]$Text) {
+    if ($script:WmbI18n.Lang -eq 'pt' -or [string]::IsNullOrEmpty($Text)) { return $Text }
+    $memo = $script:WmbI18n.Memo
+    if ($memo.ContainsKey($Text)) { return $memo[$Text] }
+    $r = Convert-WmbText $Text 0
+    if ($memo.Count -gt 20000) { $memo.Clear() }
+    $memo[$Text] = $r
+    return $r
+}
+
+function Get-WmbSettings {
+    $f = Join-Path $WMB.State 'settings.json'
+    try { if (Test-Path -LiteralPath $f) { return ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json) } } catch {}
+    return [pscustomobject]@{}
+}
+
+function Save-WmbSetting([string]$Name, $Value) {
+    $s = Get-WmbSettings
+    $s | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
+    try { [IO.File]::WriteAllText((Join-Path $WMB.State 'settings.json'), ($s | ConvertTo-Json), (New-Object Text.UTF8Encoding $false)) } catch {}
+}
+
+# Idioma inicial: o escolhido antes (settings.json) ou o do Windows (portugues -> pt, outros -> en)
+function Initialize-WmbLanguage([string]$Override = '') {
+    $lang = $Override
+    if (-not $lang) { $lang = (Get-WmbSettings).lang }
+    if (-not $lang) {
+        $ui = ''; try { $ui = (Get-UICulture).Name } catch {}
+        $lang = if ($ui -like 'pt*') { 'pt' } else { 'en' }
+    }
+    $ok = @(Get-WmbLanguages | Where-Object { $_.Id -eq $lang })
+    Set-WmbLanguage $(if ($ok.Count) { $lang } else { 'pt' })
+}
+
+function Show-LanguageMenu {
+    $langs = @(Get-WmbLanguages)
+    $opts = @(); foreach ($l in $langs) { $opts += ,@($l.Id, ($l.Name + $(if ($l.Id -eq $WMB.Lang) { '  *' } else { '' }))) }
+    $c = Show-Menu 'Idioma / Language' $opts
+    if ($c -eq '0') { return }
+    Set-WmbLanguage $c
+    Save-WmbSetting 'lang' $c
+}
+
+# Write-Progress e Read-Host do PowerShell, com o texto traduzido
+function Write-Progress {
+    param([Parameter(Position = 0)][string]$Activity = '', [Parameter(Position = 1)][string]$Status = '', [int]$PercentComplete = -1, [switch]$Completed)
+    $p = @{ Activity = $(if ($Activity) { T $Activity } else { ' ' }) }
+    if ($Status) { $p.Status = T $Status }
+    if ($PercentComplete -ge 0) { $p.PercentComplete = [Math]::Min(100, $PercentComplete) }
+    if ($Completed) { $p.Completed = $true }
+    Microsoft.PowerShell.Utility\Write-Progress @p
+}
+function Read-Host {
+    param([Parameter(Position = 0)][string]$Prompt = '')
+    if ($Prompt) { return (Microsoft.PowerShell.Utility\Read-Host (T $Prompt)) }
+    return (Microsoft.PowerShell.Utility\Read-Host)
+}
+
 # ---------------------------------------------------------------- saida
 
 function Write-Title([string]$Text) {
+    $Text = T $Text
     $line = ('=' * [Math]::Min(78, [Math]::Max(20, $Text.Length + 4)))
     Write-Host ''
     Write-Host $line -ForegroundColor DarkCyan
     Write-Host ("  " + $Text) -ForegroundColor Cyan
     Write-Host $line -ForegroundColor DarkCyan
 }
-function Write-Sub([string]$Text)  { Write-Host ''; Write-Host ("-- " + $Text) -ForegroundColor Cyan }
-function Write-Info([string]$Text) { Write-Host ("  " + $Text) }
-function Write-Dim([string]$Text)  { Write-Host ("  " + $Text) -ForegroundColor DarkGray }
-function Write-Ok([string]$Text)   { Write-Host ("  [ok] " + $Text) -ForegroundColor Green }
-function Write-Warn([string]$Text) { Write-Host ("  [!] " + $Text) -ForegroundColor Yellow }
-function Write-Err([string]$Text)  { Write-Host ("  [x] " + $Text) -ForegroundColor Red }
+function Write-Sub([string]$Text)  { $Text = T $Text; Write-Host ''; Write-Host ("-- " + $Text) -ForegroundColor Cyan }
+function Write-Info([string]$Text) { $Text = T $Text; Write-Host ("  " + $Text) }
+function Write-Dim([string]$Text)  { $Text = T $Text; Write-Host ("  " + $Text) -ForegroundColor DarkGray }
+function Write-Ok([string]$Text)   { $Text = T $Text; Write-Host ("  [ok] " + $Text) -ForegroundColor Green }
+function Write-Warn([string]$Text) { $Text = T $Text; Write-Host ("  [!] " + $Text) -ForegroundColor Yellow }
+function Write-Err([string]$Text)  { $Text = T $Text; Write-Host ("  [x] " + $Text) -ForegroundColor Red }
 
 function Format-Size([double]$Bytes) {
     if ($Bytes -lt 0) { $Bytes = 0 }
@@ -70,13 +224,13 @@ function Write-WmbLog([string]$Text) {
 
 function Wait-Key([string]$Text = 'Pressione Enter para continuar') {
     if ($WMB.Yes) { return }
-    [void](Read-Host ("  " + $Text))
+    [void](Read-Host ("  " + (T $Text)))
 }
 
 function Confirm-Wmb([string]$Question, [switch]$DefaultYes) {
     if ($WMB.Yes) { return $true }
-    $hint = if ($DefaultYes) { '[S/n]' } else { '[s/N]' }
-    $a = Read-Host ("  " + $Question + ' ' + $hint)
+    $hint = T $(if ($DefaultYes) { '[S/n]' } else { '[s/N]' })
+    $a = Read-Host ("  " + (T $Question) + ' ' + $hint)
     if ([string]::IsNullOrWhiteSpace($a)) { return [bool]$DefaultYes }
     return ($a.Trim().ToLower() -in @('s','sim','y','yes'))
 }
@@ -106,13 +260,13 @@ function Show-Menu([string]$Title, [object[]]$Options, [string]$Back = 'Voltar')
         Write-Title $Title
         $i = 1
         foreach ($o in $Options) {
-            $label = $o[1]
+            $label = T $o[1]
             Write-Host ('  {0,2}) ' -f $i) -NoNewline -ForegroundColor White
             Write-Host $label -NoNewline
-            if ($o.Count -gt 2 -and $o[2]) { Write-Host ('  - ' + $o[2]) -ForegroundColor DarkGray } else { Write-Host '' }
+            if ($o.Count -gt 2 -and $o[2]) { Write-Host ('  - ' + (T $o[2])) -ForegroundColor DarkGray } else { Write-Host '' }
             $i++
         }
-        Write-Host ('   0) ' + $Back) -ForegroundColor DarkGray
+        Write-Host ('   0) ' + (T $Back)) -ForegroundColor DarkGray
         $a = Read-Host '  Escolha'
         if ($a -eq '0' -or $a -eq '' -or $a -eq 'q') { return '0' }
         if ($a -match '^\d+$' -and [int]$a -ge 1 -and [int]$a -le $Options.Count) { return $Options[[int]$a - 1][0] }
@@ -143,17 +297,17 @@ function Select-Items {
         $view = New-Object System.Collections.Generic.List[int]
         for ($k = 0; $k -lt $Items.Count; $k++) {
             if ($filter) {
-                $txt = ($Columns | ForEach-Object { [string](& $_[2] $Items[$k]) }) -join ' '
+                $txt = ($Columns | ForEach-Object { T ([string](& $_[2] $Items[$k])) }) -join ' '
                 if ($txt -notlike ('*' + $filter + '*')) { continue }
             }
             $view.Add($k)
         }
         $pages = [Math]::Max(1, [Math]::Ceiling($view.Count / $pageSize))
         if ($page -ge $pages) { $page = $pages - 1 }
-        Write-Title ($Title + ('  ({0} itens' -f $view.Count) + ($(if ($filter) { ", filtro '$filter'" } else { '' })) + ')')
+        Write-Title ((T $Title) + '  (' + ((T '{0} itens') -f $view.Count) + $(if ($filter) { (T ', filtro ''{0}''') -f $filter } else { '' }) + ')')
         if ($Hint) { Write-Dim $Hint }
         $hdr = '      '
-        foreach ($c in $Columns) { $hdr += (Limit-Text $c[0] $c[1]).PadRight($c[1] + 1) }
+        foreach ($c in $Columns) { $hdr += (Limit-Text (T $c[0]) $c[1]).PadRight($c[1] + 1) }
         Write-Host $hdr -ForegroundColor DarkGray
         $start = $page * $pageSize
         $end = [Math]::Min($view.Count, $start + $pageSize)
@@ -161,16 +315,16 @@ function Select-Items {
             $k = $view[$v]
             $mark = if ($picked.Contains($k)) { '*' } else { ' ' }
             $row = ('{0}{1,4} ' -f $mark, ($v + 1))
-            foreach ($c in $Columns) { $row += (Limit-Text ([string](& $c[2] $Items[$k])) $c[1]).PadRight($c[1] + 1) }
+            foreach ($c in $Columns) { $row += (Limit-Text (T ([string](& $c[2] $Items[$k]))) $c[1]).PadRight($c[1] + 1) }
             if ($picked.Contains($k)) { Write-Host $row -ForegroundColor Green } else { Write-Host $row }
         }
-        Write-Host ('  pagina {0}/{1}' -f ($page + 1), $pages) -ForegroundColor DarkGray
+        Write-Host ('  ' + ((T 'pagina {0}/{1}') -f ($page + 1), $pages)) -ForegroundColor DarkGray
         if ($Single) {
             Write-Dim 'Numero = escolher | n/p = proxima/anterior | /texto = filtrar | / = limpar filtro | 0 = voltar'
         } else {
             Write-Dim 'Numeros (1,3,5-9) = marcar/desmarcar | a = marcar todos visiveis | x = limpar | n/p = pagina'
             Write-Dim '/texto = filtrar | / = limpar filtro | ok = confirmar marcados | 0 = voltar'
-            if ($picked.Count -gt 0) { Write-Host ('  {0} marcado(s)' -f $picked.Count) -ForegroundColor Green }
+            if ($picked.Count -gt 0) { Write-Host ('  ' + ((T '{0} marcado(s)') -f $picked.Count)) -ForegroundColor Green }
         }
         $a = Read-Host '  >'
         if ($null -eq $a) { return @() }
@@ -211,6 +365,7 @@ function Restart-AsAdmin([string[]]$Arguments = @()) {
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $script + '"')) + $Arguments
     # O processo elevado nao herda variaveis de ambiente: repassa a pasta da sessao temporaria
     if ($WMB.Ephemeral) { $argList += @('-StateDir', ('"' + $WMB.State + '"')) }
+    if ($WMB.Lang) { $argList += @('-Lang', $WMB.Lang) }
     try {
         Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $argList -Verb RunAs | Out-Null
         return $true

@@ -274,7 +274,7 @@ function Show-TweaksList([string]$Category = '') {
     $items = @($cat.Items | Where-Object { (-not $Category -or $_.Category -eq $Category) -and -not (Test-TweakApplies $_) })
     Write-Info 'Lendo o estado atual de cada ajuste...'
     $states = @{}; foreach ($t in $items) { $states[$t.Id] = Get-TweakState $t }
-    $sel = Select-Items -Title ('Ajustes' + $(if ($Category) { ' - ' + $script:TweakCatPt[$Category] } else { '' })) -Items $items `
+    $sel = Select-Items -Title ('Ajustes' + $(if ($Category) { ' - ' + (T $script:TweakCatPt[$Category]) } else { '' })) -Items $items `
         -Hint 'Marque e confirme com ok. Ajustes do mesmo grupo sao alternativas (escolha um). Tudo pode ser desfeito no Historico.' -Columns @(
         @('Estado', 9, { param($t) $states[$t.Id] }),
         @('Risco', 9, { param($t) switch ($t.Risk) { 'extreme' { 'EXTREMO' } 'destructive' { 'alto' } default { 'baixo' } } }),

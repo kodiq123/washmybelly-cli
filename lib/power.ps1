@@ -31,7 +31,7 @@ function Set-PowerScheme($S) {
 
 function Show-PowerSchemes {
     $list = @(Get-PowerSchemes)
-    $pick = Select-Items -Title 'Planos de energia' -Single -Items $list -Columns @(@('Ativo', 5, { param($s) if ($s.Active) { '*' } else { '' } }), @('Plano', 40, { param($s) $s.Name }), @('GUID', 36, { param($s) $s.Guid }))
+    $pick = Select-Items -Title 'Planos de energia' -Single -Items $list -Columns @(@('Ativo', 6, { param($s) if ($s.Active) { '*' } else { '' } }), @('Plano', 40, { param($s) $s.Name }), @('GUID', 36, { param($s) $s.Guid }))
     if ($pick -and $pick.Count) { Set-PowerScheme $pick[0]; Wait-Key }
 }
 
@@ -60,7 +60,7 @@ function Show-SleepBlockers {
 function Set-Hibernation {
     $on = Test-Path -LiteralPath (Join-Path $env:SystemDrive 'hiberfil.sys')
     $size = 0; try { $size = (Get-Item -LiteralPath (Join-Path $env:SystemDrive 'hiberfil.sys') -Force -ErrorAction Stop).Length } catch {}
-    Write-Info ("Hibernacao: {0}{1}" -f $(if ($on) { 'ligada' } else { 'desligada' }), $(if ($size) { ' (hiberfil.sys ocupa ' + (Format-Size $size) + ')' } else { '' }))
+    Write-Info ((T "Hibernacao: {0}{1}") -f (T $(if ($on) { 'ligada' } else { 'desligada' })), $(if ($size) { ' ' + ((T '(hiberfil.sys ocupa {0})') -f (Format-Size $size)) } else { '' }))
     Write-Dim 'Desligar libera o hiberfil.sys, mas tambem desliga a Inicializacao Rapida.'
     if (-not (Assert-Admin 'Mudar a hibernacao')) { Wait-Key; return }
     if (-not (Confirm-Wmb $(if ($on) { 'Desligar a hibernacao?' } else { 'Ligar a hibernacao?' }))) { return }

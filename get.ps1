@@ -4,6 +4,7 @@
 #
 # Com argumentos (ex.: modo simulacao):
 #   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kodiq123/washmybelly-cli/main/get.ps1))) -DryRun
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/kodiq123/washmybelly-cli/main/get.ps1))) -Lang en
 #
 # Baixa a versao mais recente do GitHub para uma pasta temporaria da sessao (%TEMP%\WashMyBelly-<id>),
 # com o programa, o historico, os logs e os backups. Um processo oculto espera o WashMyBelly fechar
@@ -16,6 +17,8 @@
     $repo = 'kodiq123/washmybelly-cli'
     $branch = 'main'
     $ErrorActionPreference = 'Stop'
+    # Mensagens no idioma do Windows (o programa em si tem a opcao Idioma / Language e o parametro -Lang)
+    $pt = $false; try { $pt = (Get-UICulture).Name -like 'pt*' } catch {}
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
@@ -63,7 +66,7 @@ for (`$i = 0; `$i -lt 10 -and (Test-Path -LiteralPath `$s); `$i++) {
     }
 
     try {
-        Write-Host 'Baixando o WashMyBelly CLI...' -ForegroundColor Cyan
+        Write-Host $(if ($pt) { 'Baixando o WashMyBelly CLI...' } else { 'Downloading WashMyBelly CLI...' }) -ForegroundColor Cyan
         $zip = Join-Path $session 'src.zip'
         (New-Object Net.WebClient).DownloadFile("https://codeload.github.com/$repo/zip/refs/heads/$branch", $zip)
         Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -74,7 +77,7 @@ for (`$i = 0; `$i -lt 10 -and (Test-Path -LiteralPath `$s); `$i++) {
         Move-Item -LiteralPath $src.FullName -Destination $app
         Remove-Item -LiteralPath $zip, $unz -Recurse -Force -ErrorAction SilentlyContinue
     } catch {
-        Write-Host ('Falha ao baixar o WashMyBelly: ' + $_.Exception.Message) -ForegroundColor Red
+        Write-Host ($(if ($pt) { 'Falha ao baixar o WashMyBelly: ' } else { 'Failed to download WashMyBelly: ' }) + $_.Exception.Message) -ForegroundColor Red
         $myLock.Dispose()
         return
     }
@@ -83,5 +86,5 @@ for (`$i = 0; `$i -lt 10 -and (Test-Path -LiteralPath `$s); `$i++) {
     Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'WashMyBelly\app') -Recurse -Force -ErrorAction SilentlyContinue
 
     try { & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'wmb.ps1') -StateDir $state @WmbArgs } finally { $myLock.Dispose() }
-    Write-Host 'WashMyBelly fechado. Os arquivos temporarios serao apagados em alguns segundos.' -ForegroundColor DarkGray
+    Write-Host $(if ($pt) { 'WashMyBelly fechado. Os arquivos temporarios serao apagados em alguns segundos.' } else { 'WashMyBelly closed. Its temporary files will be deleted in a few seconds.' }) -ForegroundColor DarkGray
 } @args

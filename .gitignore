@@ -3,3 +3,5 @@ tools/*.exe
 *.part
 # Arquivo unico gerado por tools/build-single.ps1
 dist/
+# Saida do tools/i18n-extract.ps1
+tools/i18n-*.json

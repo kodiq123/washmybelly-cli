@@ -43,7 +43,7 @@ function Get-HealthScore($S) {
 
 function Write-Bar([string]$Label, [int]$Pct, [string]$Extra = '') {
     $c = if ($Pct -ge 90) { 'Red' } elseif ($Pct -ge 70) { 'Yellow' } else { 'Green' }
-    Write-Host ("  {0,-9} [{1}] {2,3}% {3}" -f $Label, (('#' * [int]($Pct / 5)).PadRight(20, '.')), $Pct, $Extra) -ForegroundColor $c
+    Write-Host ("  {0,-9} [{1}] {2,3}% {3}" -f (T $Label), (('#' * [int]($Pct / 5)).PadRight(20, '.')), $Pct, (T $Extra)) -ForegroundColor $c
 }
 
 function Show-MonitorNow {
@@ -51,7 +51,7 @@ function Show-MonitorNow {
     $h = Get-HealthScore $s
     Write-Title ("Estado do PC - nota {0}/100" -f $h[0])
     Write-Bar 'CPU' $s.Cpu ("$($s.CpuName), $($s.Cores) threads")
-    Write-Bar 'Memoria' $s.MemPct ("{0} de {1}" -f (Format-Size $s.MemUsed), (Format-Size $s.MemTotal))
+    Write-Bar 'Memoria' $s.MemPct ((T "{0} de {1}") -f (Format-Size $s.MemUsed), (Format-Size $s.MemTotal))
     if ($null -ne $s.Gpu) { Write-Bar 'GPU' $s.Gpu }
     if ($null -ne $s.Disk) { Write-Bar 'Disco' ([Math]::Min(100, $s.Disk)) }
     if ($null -ne $s.Temp) { Write-Info ("Temperatura (ACPI): {0} C" -f $s.Temp) } else { Write-Dim 'Temperatura: indisponivel (precisa de admin ou o PC nao informa)' }
@@ -90,7 +90,7 @@ function Show-MonitorLive {
             Clear-Host
             Write-Title ("Monitor ao vivo - " + (Get-Date -Format 'HH:mm:ss'))
             Write-Bar 'CPU' $s.Cpu
-            Write-Bar 'Memoria' $s.MemPct ("{0} de {1}" -f (Format-Size $s.MemUsed), (Format-Size $s.MemTotal))
+            Write-Bar 'Memoria' $s.MemPct ((T "{0} de {1}") -f (Format-Size $s.MemUsed), (Format-Size $s.MemTotal))
             if ($null -ne $s.Gpu) { Write-Bar 'GPU' $s.Gpu }
             if ($null -ne $s.Disk) { Write-Bar 'Disco' ([Math]::Min(100, $s.Disk)) }
             if ($null -ne $s.Temp) { Write-Info ("Temperatura: {0} C" -f $s.Temp) }
